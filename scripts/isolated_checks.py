@@ -8,7 +8,9 @@ disables external networking. Missing isolation support fails closed.
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -167,7 +169,8 @@ def build_view(root: Path, view: Path) -> dict:
     return metadata
 
 
-def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *, venv: bool, ui: bool = False) -> list[str]:
+def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *, venv: bool, ui: bool = False, dependency_root: Path | None = None) -> list[str]:
+    dependencies = dependency_root if dependency_root is not None else root
     bwrap = shutil.which("bwrap")
     if not bwrap:
         raise RuntimeError("bubblewrap unavailable; no unsafe fallback")
@@ -195,7 +198,7 @@ def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *
         node_runtime = Path(node_binary).resolve().parent.parent
         args += ["--ro-bind", str(node_runtime), str(node_runtime)]
         chrome = Path(os.environ.get('LN_UI_CHROMIUM', '/opt/google/chrome/chrome'))
-        modules = root / "node_modules"
+        modules = dependencies / "node_modules"
         if not chrome.is_file() or not modules.is_dir():
             raise RuntimeError("missing installed Chrome/project Playwright; no install or live-profile fallback")
         args += ["--ro-bind", str(chrome.parent), str(chrome.parent),
@@ -204,7 +207,7 @@ def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *
                  "--setenv", "PATH", str(Path(node_binary).resolve().parent) + ":/venv/bin:/usr/local/bin:/usr/bin:/bin"]
         if Path('/etc/fonts').is_dir(): args += ["--ro-bind", "/etc/fonts", "/etc/fonts"]
     if venv:
-        runtime = root / ".venv"
+        runtime = dependencies / ".venv"
         if not (runtime / "bin/python").is_file():
             raise RuntimeError("missing .venv; install README development requirements after --probe")
         args += ["--ro-bind", str(runtime), "/venv"]
@@ -212,7 +215,16 @@ def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *
     return args + command
 
 
-def run(entry: str, arguments: list[str], *, root: Path = ROOT) -> int:
+def run(entry: str, arguments: list[str], *, root: Path = ROOT, dependency_root: Path | None = None, rr_host_browser: bool = False) -> int:
+    dependencies = dependency_root if dependency_root is not None else root
+    if dependency_root is not None:
+        if not dependencies.is_absolute() or dependencies.is_symlink():
+            raise ValueError("dependency root must be an explicit ordinary absolute directory")
+        for relative in ("package-lock.json", "requirements-dev.txt"):
+            if safe_file(root, relative).read_bytes() != safe_file(dependencies, relative).read_bytes():
+                raise ValueError(f"dependency declaration differs: {relative}")
+    if rr_host_browser and entry not in {"tooling", "pytest", "rr-browser"}:
+        raise ValueError("host browser exception only supports the fixed RR fixture")
     # All sizeable temporary files stay on the repository's persistent disk.
     work = root / "workspace/tooling/isolated-checks"
     work.mkdir(parents=True, exist_ok=True)
@@ -227,13 +239,30 @@ def run(entry: str, arguments: list[str], *, root: Path = ROOT) -> int:
             command = ["sh", "scripts/run_tooling_checks.sh", *arguments]
         elif entry == "pytest":
             command = ["/venv/bin/python", "-m", "pytest", *(arguments or ["tests/", "-q"])]
+        elif entry == "rr-browser":
+            command = ["/venv/bin/python", "-m", "pytest", "tests/test_rr_browser.py", "-q", "-s", *arguments]
         elif entry == "ui":
             command = ["/venv/bin/python", "scripts/run_isolated_ui.py", *arguments]
         elif entry == "quality-review":
             command = ["/venv/bin/python", "scripts/run_quality_review.py", *arguments]
         else:
             raise ValueError(f"unknown check entry: {entry}")
-        proc = subprocess.run(sandbox_command(root, view, scratch, command, venv=entry != "probe", ui=entry == "ui"), check=False)
+        bridge = None
+        if rr_host_browser:
+            helper = view / "scripts/rr_browser_host.py"
+            if hashlib.sha256(helper.read_bytes()).hexdigest() != metadata["copied_sha256"]["scripts/rr_browser_host.py"]:
+                raise ValueError("frozen browser helper changed")
+            spec = importlib.util.spec_from_file_location("public_rr_host_browser", helper)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            bridge = module.PublicRRBrowser(view, scratch, dependencies, metadata["copied_sha256"]["tests/rr_browser.cjs"])
+        browser_dependencies = entry in {"tooling", "pytest", "ui", "rr-browser"}
+        with bridge if bridge is not None else nullcontext():
+            command_prefix = sandbox_command(root, view, scratch, [], venv=entry != "probe", ui=browser_dependencies, dependency_root=dependencies)
+            if bridge is not None:
+                command_prefix += ["--setenv", "LN_RR_HOST_BROWSER", "1", "--setenv", "LN_RR_BROWSER_NONCE", bridge.nonce,
+                                   "--setenv", "LN_RR_BROWSER_SCRIPT_SHA", bridge.script_sha]
+            proc = subprocess.run(command_prefix + command, check=False)
         evidence = work / "latest"
         evidence.mkdir(exist_ok=True)
         for rel in ("reports/gate_result.json", "docs/reports/agent_gate_report.md", "docs/reports/protocol_compliance_report.md"):
@@ -243,8 +272,12 @@ def run(entry: str, arguments: list[str], *, root: Path = ROOT) -> int:
         if entry == "ui" and (view / "artifacts").is_dir():
             ui_target = work / (owned.name + "-ui")
             shutil.copytree(view / "artifacts", ui_target)
+        if (scratch / "rr-browser-evidence").is_dir():
+            shutil.copytree(scratch / "rr-browser-evidence", work / (owned.name + "-rr-browser-evidence"))
         receipt = {"entry": entry, "arguments": arguments, "exit_code": proc.returncode,
-                   "boundary": "mount namespace; live homes/data/runtime hidden; no external network; cleared environment",
+                   "boundary": "pytest/business/fixtures/Owner CLI: mount namespace, live homes/data/runtime hidden, no external network, cleared environment",
+                   "host_rr_browser_exception": bridge.receipt if bridge is not None else None,
+                   "readonly_dependency_root": str(dependencies),
                    "view": metadata}
     receipt["temporary_view_removed_on_exit"] = not owned.exists()
     raw = json.dumps(receipt, indent=2)
@@ -285,14 +318,16 @@ def verify_boundary() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--entry", choices=("probe", "gate", "tooling", "pytest", "quality-review", "ui"), default="probe")
+    parser.add_argument("--entry", choices=("probe", "gate", "tooling", "pytest", "quality-review", "ui", "rr-browser"), default="probe")
+    parser.add_argument("--dependency-root", type=Path, default=Path(os.environ['LN_CHECK_DEPENDENCY_ROOT']) if os.environ.get('LN_CHECK_DEPENDENCY_ROOT') else None)
+    parser.add_argument("--rr-host-browser", action="store_true", default=os.environ.get('LN_RR_HOST_BROWSER') == '1')
     parser.add_argument("--verify-boundary", action="store_true")
     args, remaining = parser.parse_known_args(argv)
     if args.verify_boundary:
         return verify_boundary()
     if remaining[:1] == ["--"]:
         remaining = remaining[1:]
-    return run(args.entry, remaining)
+    return run(args.entry, remaining, dependency_root=args.dependency_root, rr_host_browser=args.rr_host_browser)
 
 
 if __name__ == "__main__":

@@ -59,3 +59,20 @@ def test_missing_bubblewrap_has_no_unsafe_fallback(monkeypatch, tmp_path):
     monkeypatch.setattr(isolation.shutil, "which", lambda _: None)
     with pytest.raises(RuntimeError, match="no unsafe fallback"):
         isolation.sandbox_command(ROOT, tmp_path, tmp_path, ["true"], venv=False)
+
+
+def test_external_dependencies_must_match_source_declarations(tmp_path):
+    source = tmp_path / 'source'
+    dependencies = tmp_path / 'dependencies'
+    source.mkdir(); dependencies.mkdir()
+    (source / 'package-lock.json').write_text('source lock')
+    (dependencies / 'package-lock.json').write_text('different lock')
+    with pytest.raises(ValueError, match='dependency declaration differs'):
+        isolation.run('probe', [], root=source, dependency_root=dependencies)
+    assert not (source / 'workspace').exists()
+
+
+def test_host_browser_exception_cannot_expand_to_other_check_entries(tmp_path):
+    with pytest.raises(ValueError, match='only supports the fixed RR fixture'):
+        isolation.run('gate', [], root=tmp_path, rr_host_browser=True)
+    assert not (tmp_path / 'workspace').exists()

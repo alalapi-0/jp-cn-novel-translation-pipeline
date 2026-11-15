@@ -1,0 +1,21 @@
+# Candidate only. Do not enable before native registration/provider qualification.
+[Unit]
+Description=light-novel project-owned RR runtime
+After=network.target
+[Service]
+Type=simple
+WorkingDirectory=/home/alalapi/Projects/light-novel
+Environment=PYTHONPATH=/home/alalapi/Projects/light-novel/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m workbench.rr_review.runtime
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=96M
+MemorySwapMax=0
+CPUQuota=20%
+TasksMax=8
+LimitCORE=0
+Restart=no
+[Install]
+WantedBy=default.target

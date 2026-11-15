@@ -16,6 +16,12 @@
 - 本治理单元内：不读取秘密或真实正文，不调用付费 API，不改变 scheduler 暂停、模型、预算、队列、原始素材或正式译文，不推进旧 FS/章节任务。保护原工作区，当前治理改动在隔离工作树完成。
 
 
+## Agent与Hub生命周期
+
+创建、接手及收尾读取当前宿主共享 `~/.agents/pch-project-contract.md`。开工用 `pch-project begin --project-id light-novel` 读取Hub管理意图与原唯一状态；实际写责者更新 `governance/round_state.yaml` 后，按契约以新请求、来源SHA/CAS执行finish并核对持久终态。Hub映射仍读取原 `codex_governance`，不复制业务台账；公开工程检查点不能替换本机完整唯一状态。登记、显式刷新、周期范围和客户端实际采用分别验收，规则落盘不表示活动会话热加载。
+
+Hub治理不恢复翻译、研究或旧Goal，不改变现有review-save选择、`UNPROTECTED`、真实作品/风格/人工接受门。RR源码和隔离反馈测试不等于原生服务资格或部署；`deploy/rr` 的固定现场adopt/refresh脚本保留为历史候选，不作为开工或收尾动作执行。历史closure分支保留；不得以整合Git为由恢复旧macOS/固定角色交付链、替换当前来源绑定与显式选择导出，或上传私人State/执行记录。
+
 本文件告诉 Agent 如何阅读、行动和避免风险。**Cursor 与 Codex 共用本文件。** `governance/repo_protocol_standard.yaml` 管理跨仓库安全与治理规则；本项目的产品目标、阶段顺序和验收终点以 `docs/product_final_state_spec.md` 为最高锚点（项目级 override 见 `project.yaml`）。Tool-aware Agent Layer 2.0 机器配置见 `agent_layer.yaml`。
 
 ## 🎯 最终成品规格（最高优先级，2026-06-10 起）

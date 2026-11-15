@@ -494,3 +494,14 @@ python3 scripts/run_browser_inspection.py
 ## 下一轮建议
 
 下一步从 `docs/final_state_round_task_list.md` 选择第一个未完成的 FS-v2 任务；当前优先级通常是 Agent Quota Translation Writer 或 UI Status Vocabulary v2。
+
+
+## Hub同步与RR候选边界
+
+Agent创建、接手和收尾按 `AGENTS.md` 的生命周期入口与共享契约执行；完整业务状态仍由本机 `governance/round_state.yaml` 发布，公开工程检查点不是其替代品。
+
+`src/workbench/rr_review` 是独立工程审核与反馈候选，仅选择工程资源，默认不载入原文、译文或私人知识。源码交付和合成测试不代表原生网关、服务或作品质量已验收。`deploy/rr/adopt_user_service.py` 与 `refresh_user_service.py` 是绑定历史现场前像的固定一次性候选，具有真实服务副作用；不在普通验证或Agent生命周期中执行。原生采用须按当次明确授权重新核对现场与资格，不放宽其固定保护条件。
+
+RR浏览器测试保留Chrome的namespace与seccomp沙箱断言。不能在嵌套namespace启用Chrome沙箱的宿主，可显式运行 `LN_RR_HOST_BROWSER=1 npm run check:tooling -- --surface codex`，或 `python3 scripts/isolated_checks.py --entry rr-browser --rr-host-browser`；不会在失败后自动降级。该例外仅运行冻结的RR合成测试脚本，通过单个Unix socket访问公开fixture；pytest、业务代码、fixture与Owner CLI继续在无外网的隔离视图。宿主Node/Chrome有宿主文件与网络访问能力，独占profile、清空凭据环境和限定页面请求不等于OS级无外网或全进程mount隔离。原有Workbench浏览器入口单独验收，不从RR测试推定通过。
+
+复用另一既有工作树的依赖时，给隔离器传 `--dependency-root /absolute/registered/source`，或对当前命令设置 `LN_CHECK_DEPENDENCY_ROOT`；仅只读挂载其Python环境和Node依赖，不挂源项目运行数据。两根的lock与Python开发依赖声明必须一致；不创建或复制新环境。

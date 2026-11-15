@@ -49,6 +49,11 @@ jobs:
         run: npm ci
 
       - name: Run tooling checks
+        env:
+          LN_UI_CHROMIUM: /opt/google/chrome/chrome
+          LN_RR_HOST_BROWSER: "1"
+        # The fixed RR fixture keeps pytest/business code offline in bwrap;
+        # its browser uses host Chrome's namespace/seccomp sandbox explicitly.
         run: npm run check:tooling -- --surface codex
 
       - name: Upload gate result artifact
