@@ -176,7 +176,10 @@ def sandbox_command(root: Path, view: Path, scratch: Path, command: list[str], *
         raise RuntimeError("bubblewrap unavailable; no unsafe fallback")
     # Empty root contains only mount points (no sizeable tmpfs outputs). Explicit
     # system-runtime mounts avoid exposing arbitrary host data outside /home.
-    args = [bwrap, "--die-with-parent", "--unshare-all", "--tmpfs", "/"]
+    # The public Owner CLI deliberately requires UID1000. Map only this
+    # disposable user namespace to that fixture identity, including on CI's
+    # UID1001 runner; do not relax the production Owner authorization check.
+    args = [bwrap, "--die-with-parent", "--unshare-all", "--uid", "1000", "--gid", "1000", "--tmpfs", "/"]
     for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64"):
         if Path(path).exists():
             args += ["--ro-bind", path, path]
