@@ -37,6 +37,9 @@ class Browser(unittest.TestCase):
             runtime.manifest_bytes=canonical(manifest)
             runtime.manifest=loads(runtime.manifest_bytes)
             runtime.store=Store(Path(temporary)/'rr')
+            catalogue = patch('workbench.rr_review.reader.stable', return_value={'books': []})
+            catalogue.start()
+            self.addCleanup(catalogue.stop)
             class Fixture(BaseHTTPRequestHandler):
                 def log_message(self,*_): pass
                 def do_GET(self): self.respond()

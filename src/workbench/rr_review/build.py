@@ -18,6 +18,34 @@ INPUTS = (
     'src/workbench/rr_review/core.py',
     'src/workbench/rr_review/runtime.py',
     'src/workbench/rr_review/build.py',
+    'src/workbench/rr_review/reader.py',
+    'data/examples/review_glossary.fixture.json',
+    'src/assets/__init__.py',
+    'src/assets/asset_safety_validator.py',
+    'src/assets/config.py',
+    'src/assets/knowledge.py',
+    'src/assets/loader.py',
+    'src/assets/model_assisted_extractor.py',
+    'src/assets/rule_based_extractor.py',
+    'src/assets/runner.py',
+    'src/assets/translation_memory.py',
+    'src/assets/types.py',
+    'src/providers/__init__.py',
+    'src/providers/cost_guard.py',
+    'src/providers/dry_run_provider.py',
+    'src/providers/fake_provider.py',
+    'src/providers/registry.py',
+    'src/providers/router_provider.py',
+    'src/providers/tokens.py',
+    'src/providers/types.py',
+    'src/quality_review/__init__.py',
+    'src/quality_review/checkers.py',
+    'src/quality_review/runner.py',
+    'src/quality_review/types.py',
+    'src/quality_review/workbench_adapter.py',
+    'src/translation/__init__.py',
+    'src/translation/source_versions.py',
+    'src/workbench/review_state.py',
     'src/workbench/rr_review/review.html',
     'src/workbench/rr_review/review.js',
     'src/workbench/rr_review/review.css',
@@ -99,6 +127,10 @@ def _build(artifacts):
             if group == 'pages':
                 pages.append(url)
             outputs[identifier] = raw
+        routes['data'] = [dict(method='GET', path='/api/novel/review',
+                               query=dict(required={}, optional={})),
+                          dict(method='GET', path='/api/novel/history',
+                               query=dict(required={}, optional={'book':'id'}))]
         routes['feedback'] = [
             {'method':'POST', 'path':'/__rr/v1/feedback'},
             {'method':'GET', 'path':'/__rr/v1/feedback/{feedback_id}'},
@@ -107,7 +139,7 @@ def _build(artifacts):
         ]
         manifest = dict(schema=1, project_id=PROJECT, source=source, page_paths=pages,
                         resources=resources, transport={'websocket':False, 'sse':False},
-                        purpose='Read-only light-novel engineering review; real corpus not selected', routes=routes)
+                        purpose='Daily catalogue, parallel reading, quality issues and project feedback', routes=routes)
         outputs['inventory.json'] = canonical({'inputs':inputs})
         # Completion manifest is written LAST, only after all input/Git checks.
         outputs['manifest.json'] = canonical(manifest)

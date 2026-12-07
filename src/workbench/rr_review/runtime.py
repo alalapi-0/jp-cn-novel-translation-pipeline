@@ -188,9 +188,17 @@ class Runtime:
                     data = plain_file(BUILD/asset['id'],262144)
                     check(digest(data) == asset['sha256'] and len(data) == asset['size'],409,'resource_changed')
                     return 200,data,asset['content_type']
+        if method == 'GET':
+            from .reader import HISTORY, history_key, stable
+            key = history_key(path)
+            if path == '/api/novel/review' or path == HISTORY or key is not None:
+                selection = '' if path == HISTORY else key
+                return 200,canonical(stable(ROOT, selection)),'application/json'
         prefix = '/__rr/v1/feedback'
         if method == 'POST' and path == prefix:
             payload,parts = multipart(body,mime)
+            from .reader import verify_target
+            verify_target(ROOT, self.store, device, payload, Refused)
             status,value = self.store.submit(device,payload,parts,self.manifest)
             return status,canonical(value),'application/json'
         if method == 'GET' and path.startswith(prefix+'/'):
@@ -224,7 +232,9 @@ class Handler(BaseHTTPRequestHandler):
             check((uid,gid) == (GATEWAY,GROUP),403,'gateway_peer_refused')
             check(len(self.headers.as_bytes()) <= 16384 and all(len(self.headers.get_all(name)) == 1 for name in self.headers),400)
             check(self.headers.get('Host') == 'pch-rr.local',403,'wrong_host')
-            check(safe_path(self.path) and self.headers.get('Transfer-Encoding') is None)
+            from .reader import history_key
+            allowed = (self.command == 'GET' and history_key(self.path) is not None) if '?' in self.path else safe_path(self.path)
+            check(allowed and self.headers.get('Transfer-Encoding') is None)
             length = self.headers.get('Content-Length','0')
             check(length.isascii() and length.isdigit() and len(length) <= 8)
             length = int(length)
@@ -244,6 +254,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             status,data,mime = 503,b'{"error":"project_unavailable"}','application/json'
         self.send_response(status)
+        if status == 200 and self.path.partition('?')[0] in ('/api/novel/review','/api/novel/history'):
+            self.send_header('X-RR-Data-Build',runtime.manifest['source']['build_id'])
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(data)))
         self.send_header('Cache-Control','no-store')

@@ -438,7 +438,7 @@ class NativeCompatibility(unittest.TestCase):
         directives=dict(line.split('=',1) for line in unit.splitlines() if '=' in line and not line.startswith('#'))
         for name in ('PrivateTmp','ProtectSystem','ProtectHome','ReadWritePaths'):
             self.assertNotIn(name,directives)
-        for name,value in {'RestrictAddressFamilies':'AF_UNIX','NoNewPrivileges':'yes','MemoryMax':'96M','MemorySwapMax':'0','CPUQuota':'20%','TasksMax':'8','LimitCORE':'0','Restart':'no'}.items():
+        for name,value in {'RestrictAddressFamilies':'AF_UNIX','NoNewPrivileges':'yes','MemoryMax':'96M','MemorySwapMax':'0','CPUQuota':'20%','TasksMax':'8','LimitCORE':'0','Restart':'on-failure','RestartSec':'15s','StartLimitIntervalSec':'300','StartLimitBurst':'3'}.items():
             self.assertEqual(directives[name],value)
 
 class NativeDocumentMetadata(unittest.TestCase):

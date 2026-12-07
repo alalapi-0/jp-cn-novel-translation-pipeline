@@ -2,6 +2,8 @@
 [Unit]
 Description=light-novel project-owned RR runtime
 After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
 [Service]
 Type=simple
 WorkingDirectory=/home/alalapi/Projects/light-novel
@@ -16,6 +18,7 @@ MemorySwapMax=0
 CPUQuota=20%
 TasksMax=8
 LimitCORE=0
-Restart=no
+Restart=on-failure
+RestartSec=15s
 [Install]
 WantedBy=default.target

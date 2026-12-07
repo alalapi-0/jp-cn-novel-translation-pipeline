@@ -12,7 +12,7 @@ const path=require('node:path');
   const socketPath=process.argv[3];
   proxy=http.createServer((request,response)=>{
    const prefix=/^\/__rr\/(?:light-novel\/|v1\/(?:manifest$|feedback(?:\/|$)|resources\/))/;
-   if(!['GET','POST'].includes(request.method)||!prefix.test(request.url)||request.headers['x-ln-public-fixture']!==nonce){response.writeHead(403).end();return;}
+   if(!['GET','POST'].includes(request.method)||(!prefix.test(request.url)&&!(request.method==='GET'&&request.url==='/api/novel/review'))||request.headers['x-ln-public-fixture']!==nonce){response.writeHead(403).end();return;}
    const headers={...request.headers};delete headers['x-ln-public-fixture'];
    const upstream=http.request({socketPath,path:request.url,method:request.method,headers},reply=>{
     const forwarded={...reply.headers};delete forwarded['location'];
@@ -39,6 +39,7 @@ const path=require('node:path');
  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  page.on('request',r=>requests.push({method:r.method(),url:r.url()}));
  await page.goto(base+'/__rr/light-novel/');
+ await page.waitForFunction(()=>document.querySelector('#novel-status').textContent==='日常书目暂无作品。');
  await page.locator('#recover').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('失败待核：'));
  await page.locator('#identity').fill('invalid/identity');await page.locator('#lookup').click();
  await page.waitForFunction(()=>document.querySelector('#status').textContent==='失败待核：请输入反馈编号');
